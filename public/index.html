@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ألعاب القعدة المصرية</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        text-align: center;
+        background-color: #2c3e50;
+        color: white;
+        padding: 20px;
+        transition:
+          background-color 0.5s,
+          color 0.5s;
+      }
+      .container {
+        max-width: 450px;
+        margin: auto;
+        background: rgba(255, 255, 255, 0.1);
+        padding: 25px;
+        border-radius: 15px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(10px);
+      }
+      input,
+      button {
+        width: 90%;
+        padding: 15px;
+        margin: 10px 0;
+        border-radius: 8px;
+        font-size: 18px;
+        text-align: center;
+        border: none;
+      }
+      button {
+        background-color: #27ae60;
+        color: white;
+        cursor: pointer;
+        font-weight: bold;
+        transition: transform 0.2s;
+      }
+      button:active {
+        transform: scale(0.95);
+      }
+      button.host-btn {
+        background-color: #2980b9;
+      }
+      button.danger-btn {
+        background-color: #c0392b;
+        font-size: 20px;
+      }
+      button.spy-btn {
+        background-color: #8e44ad;
+      }
+      button.vote-btn {
+        background-color: #f39c12;
+        color: #fff;
+        margin: 5px;
+        width: 45%;
+        display: inline-block;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+      #playersList {
+        list-style: none;
+        padding: 0;
+        font-size: 18px;
+        font-weight: bold;
+        color: #f1c40f;
+      }
+      #qrcode {
+        display: flex;
+        justify-content: center;
+        margin: 15px 0;
+        padding: 15px;
+        background: white;
+        border-radius: 10px;
+      }
+      #timerDisplay {
+        font-size: 50px;
+        font-weight: bold;
+        margin: 10px 0;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+      }
+
+      /* ألوان حالات القنبلة */
+      body.bomb-active {
+        background-color: #c0392b;
+      }
+      body.safe-active {
+        background-color: #27ae60;
+      }
+      body.dead-active {
+        background-color: #000;
+        color: red;
+      }
+      /* ألوان حالة الجاسوس */
+      body.spy-active {
+        background-color: #2c3e50;
+      }
+
+      .shake {
+        animation: shake 0.5s;
+        border: 3px solid red;
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        25%,
+        75% {
+          transform: translateX(-10px);
+        }
+        50% {
+          transform: translateX(10px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container" id="mainContainer">
+      <h1 id="mainTitle">🎮 ألعاب القعدة</h1>
+
+      <!-- 1. شاشة البداية -->
+      <div id="mainScreen">
+        <input type="text" id="playerName" placeholder="اكتب اسمك يا بطل" />
+        <input
+          type="number"
+          id="roomCodeInput"
+          placeholder="كود الغرفة (لو معاك)"
+        />
+        <button onclick="joinGame()">ادخل الجيم 🚀</button>
+        <hr style="border-color: rgba(255, 255, 255, 0.2)" />
+        <button class="host-btn" onclick="createGame()">
+          اعمل غرفة جديدة (الآدمن) 👑
+        </button>
+      </div>
+
+      <!-- 2. شاشة الآدمن (Lobby) -->
+      <div id="adminScreen" class="hidden">
+        <h2 style="color: #f1c40f">👑 الشاشة الرئيسية</h2>
+        <p>
+          خلي صحابك يمسحوا الكود أو يكتبوا:
+          <b id="displayRoomCode" style="font-size: 25px"></b>
+        </p>
+        <div id="qrcode"></div>
+        <ul id="playersList"></ul>
+        <hr style="border-color: rgba(255, 255, 255, 0.2)" />
+        <h3>اختار اللعبة:</h3>
+        <button class="danger-btn" onclick="startBomb()">
+          العب القنبلة 💣
+        </button>
+        <button class="spy-btn" onclick="startSpy()">العب الجاسوس 🕵️‍♂️</button>
+      </div>
+
+      <!-- 3. شاشة الانتظار للّاعبين -->
+      <div id="waitingScreen" class="hidden">
+        <h2 id="welcomeMessage"></h2>
+        <p>مستنيين الآدمن يختار اللعبة... 🍿</p>
+      </div>
+
+      <!-- شاشة التحميل (عشان الذكاء الاصطناعي بياخد ثواني) -->
+      <div id="loadingScreen" class="hidden">
+        <h1 style="font-size: 50px">⏳</h1>
+        <h2 id="loadingText">جاري التحضير...</h2>
+      </div>
+
+      <!-- ============================================== -->
+      <!-- 💣 قسم القنبلة الذكية -->
+      <!-- ============================================== -->
+      <div id="bombGameViews" class="hidden">
+        <div id="bombPlayScreen" class="hidden">
+          <div id="timerDisplay">⏳ 15</div>
+          <h1 id="bombIcon" style="font-size: 60px">💣</h1>
+          <h2 id="questionText">استعد...</h2>
+          <div id="answerSection" class="hidden">
+            <input
+              type="text"
+              id="answerInput"
+              placeholder="اكتب الإجابة هنا بسرعة!"
+              autocomplete="off"
+            />
+            <button class="danger-btn" onclick="submitBombAnswer()">
+              جاوب واخلص! 🥵
+            </button>
+          </div>
+        </div>
+
+        <div id="bombExplosionScreen" class="hidden">
+          <h1 style="font-size: 80px">💥</h1>
+          <h2>البقاء لله.. القنبلة فرقعت فيك! 💀</h2>
+          <h3 id="correctAnswerText" style="color: yellow">
+            الإجابة الصح كانت:
+          </h3>
+        </div>
+
+        <div id="bombSurvivorScreen" class="hidden">
+          <h1 style="font-size: 60px">😎</h1>
+          <h2 id="loserNameText">القنبلة فرقعت في...</h2>
+        </div>
+      </div>
+
+      <!-- ============================================== -->
+      <!-- 🕵️‍♂️ قسم لعبة الجاسوس -->
+      <!-- ============================================== -->
+      <div id="spyGameViews" class="hidden">
+        <div id="spyRoleScreen" class="hidden">
+          <div id="spyTimerDisplay" style="font-size: 40px; color: #f1c40f">
+            ⏱️ 120
+          </div>
+          <h1 id="roleIcon" style="font-size: 60px">🤫</h1>
+          <h2 id="roleTitle">أنت الجاسوس!</h2>
+          <p id="roleDesc" style="font-size: 20px"></p>
+          <p style="color: #bdc3c7">
+            اتناقشوا واسألوا بعض.. وماتخليش حد يكشفك!
+          </p>
+          <!-- زرار الآدمن عشان يتخطى الوقت -->
+          <button
+            id="skipTimerBtn"
+            class="danger-btn hidden"
+            onclick="skipSpyTimer()"
+            style="margin-top: 20px; padding: 10px; font-size: 15px"
+          >
+            انهاء الوقت والتصويت ⏭️
+          </button>
+        </div>
+
+        <div id="spyVotingScreen" class="hidden">
+          <h2>🗳️ وقت التصويت!</h2>
+          <p>مين في دول الجاسوس؟ (اختار بعناية)</p>
+          <div id="votingButtons"></div>
+          <p id="waitVoteText" class="hidden" style="color: #2ecc71">
+            تم التصويت.. في انتظار الباقيين ⏳
+          </p>
+        </div>
+
+        <div id="spyResultScreen" class="hidden">
+          <h1 id="resultEmoji" style="font-size: 70px">🎭</h1>
+          <h2 id="resultTitle">...</h2>
+          <p id="resultDesc" style="font-size: 20px"></p>
+          <h3 style="color: yellow">
+            كلمة السر كانت: <span id="theSecretWord"></span>
+          </h3>
+        </div>
+      </div>
+
+      <!-- زرار الرجوع للوبي (للآدمن بس بعد نهاية أي جيم) -->
+      <button
+        id="backToLobbyBtn"
+        class="host-btn hidden"
+        onclick="backToLobby()"
+        style="margin-top: 20px"
+      >
+        الرجوع للوبي لاختيار لعبة 🔄
+      </button>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      let currentRoomCode = "";
+      let isAdmin = false;
+
+      // 🎵 الصوتيات
+      const tickSound = new Audio(
+        "https://actions.google.com/sounds/v1/alarms/dosimeter_tick.ogg",
+      );
+      const wrongSound = new Audio(
+        "https://actions.google.com/sounds/v1/alarms/buzzer_alarm.ogg",
+      );
+      const correctSound = new Audio(
+        "https://actions.google.com/sounds/v1/cartoon/magic_chime.ogg",
+      );
+      const boomSound = new Audio(
+        "https://actions.google.com/sounds/v1/weapons/explosion_design.ogg",
+      );
+      const suspenseSound = new Audio(
+        "https://actions.google.com/sounds/v1/foley/whoosh_heavy.ogg",
+      );
+
+      function unlockAudio() {
+        [tickSound, wrongSound, correctSound, boomSound, suspenseSound].forEach(
+          (sound) => {
+            sound.volume = 0;
+            sound
+              .play()
+              .then(() => {
+                sound.pause();
+                sound.volume = 1;
+              })
+              .catch(() => {});
+          },
+        );
+      }
+
+      // 🔍 قراءة الـ QR Code من اللينك
+      window.onload = () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomFromUrl = urlParams.get("room");
+        if (roomFromUrl) {
+          document.getElementById("roomCodeInput").value = roomFromUrl;
+          document.getElementById("playerName").focus();
+        }
+      };
+
+      // ==========================================
+      // 🏠 منطق الغرف واللوبي
+      // ==========================================
+      function createGame() {
+        unlockAudio();
+        isAdmin = true;
+        socket.emit("createRoom");
+      }
+
+      socket.on("roomCreated", (code) => {
+        currentRoomCode = code;
+        showScreen("adminScreen");
+        document.getElementById("displayRoomCode").innerText = code;
+        document.getElementById("qrcode").innerHTML = "";
+        const joinUrl = window.location.origin + "?room=" + code;
+        new QRCode(document.getElementById("qrcode"), {
+          text: joinUrl,
+          width: 150,
+          height: 150,
+        });
+      });
+
+      function joinGame() {
+        unlockAudio();
+        const name = document.getElementById("playerName").value;
+        const code = document.getElementById("roomCodeInput").value;
+        if (name && code) {
+          currentRoomCode = code;
+          socket.emit("joinRoom", { playerName: name, roomCode: code });
+          showScreen("waitingScreen");
+          document.getElementById("welcomeMessage").innerText =
+            `منور يا ${name}! 🎉`;
+        }
+      }
+
+      socket.on("playerJoined", (playerName) => {
+        const li = document.createElement("li");
+        li.innerText = `👤 ${playerName}`;
+        document.getElementById("playersList").appendChild(li);
+      });
+
+      socket.on("errorMsg", (msg) => {
+        alert(msg);
+      });
+
+      socket.on("showLoading", (text) => {
+        showScreen("loadingScreen");
+        document.getElementById("loadingText").innerText = text;
+      });
+
+      // ==========================================
+      // 💣 منطق القنبلة
+      // ==========================================
+      function startBomb() {
+        socket.emit("startBombGame", currentRoomCode);
+      }
+
+      socket.on("bombGameStarted", () => {
+        showScreen("bombPlayScreen", "bombGameViews");
+        document.body.className = "";
+        document.getElementById("mainTitle").innerText = "💣 القنبلة";
+        document.getElementById("answerInput").value = "";
+      });
+
+      socket.on("timerTick", (timeRemaining) => {
+        // تحديث عداد القنبلة
+        const bombTimerEl = document.getElementById("timerDisplay");
+        bombTimerEl.innerText = `⏳ ${timeRemaining}`;
+        if (
+          timeRemaining <= 5 &&
+          !document
+            .getElementById("bombPlayScreen")
+            .classList.contains("hidden")
+        ) {
+          bombTimerEl.style.color = "#ffcc00";
+          tickSound.currentTime = 0;
+          tickSound.play().catch(() => {});
+        } else {
+          bombTimerEl.style.color = "white";
+        }
+
+        // تحديث عداد الجاسوس
+        const spyTimerEl = document.getElementById("spyTimerDisplay");
+        spyTimerEl.innerText = `⏱️ ${timeRemaining}`;
+      });
+
+      socket.on("bombNewTurn", (turnData) => {
+        const { playerId, playerName, question } = turnData;
+        document.getElementById("questionText").innerText = question;
+        document.getElementById("answerInput").value = "";
+        document.getElementById("answerInput").classList.remove("shake");
+
+        if (socket.id === playerId) {
+          document.body.className = "bomb-active";
+          document.getElementById("bombIcon").innerText = "💣";
+          document.getElementById("answerSection").classList.remove("hidden");
+          document.getElementById("answerInput").focus();
+          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        } else {
+          document.body.className = "safe-active";
+          document.getElementById("bombIcon").innerText = "😎";
+          document.getElementById("questionText").innerText =
+            `القنبلة مع (${playerName}).. سؤاله: ${question}`;
+          document.getElementById("answerSection").classList.add("hidden");
+        }
+      });
+
+      function submitBombAnswer() {
+        const ans = document.getElementById("answerInput").value;
+        if (ans.trim() !== "")
+          socket.emit("submitBombAnswer", {
+            roomCode: currentRoomCode,
+            answer: ans,
+          });
+      }
+      document
+        .getElementById("answerInput")
+        .addEventListener("keypress", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submitBombAnswer();
+          }
+        });
+
+      socket.on("bombSafe", () => {
+        correctSound.currentTime = 0;
+        correctSound.play().catch(() => {});
+        document.body.className = "safe-active";
+        document.getElementById("answerSection").classList.add("hidden");
+      });
+      socket.on("bombWrongAnswer", () => {
+        wrongSound.currentTime = 0;
+        wrongSound.play().catch(() => {});
+        const inputField = document.getElementById("answerInput");
+        inputField.classList.add("shake");
+        setTimeout(() => inputField.classList.remove("shake"), 500);
+        inputField.value = "";
+      });
+
+      socket.on("bombExploded", (data) => {
+        boomSound.currentTime = 0;
+        boomSound.play().catch(() => {});
+        const { loser, correctAnswer } = data;
+        document.getElementById("bombPlayScreen").classList.add("hidden");
+
+        if (socket.id === loser.id) {
+          document.body.className = "dead-active";
+          document
+            .getElementById("bombExplosionScreen")
+            .classList.remove("hidden");
+          document.getElementById("correctAnswerText").innerText =
+            `الإجابة الصح كانت: ${correctAnswer}`;
+          if (navigator.vibrate) navigator.vibrate([1000, 500, 1000]);
+        } else {
+          document.body.className = "safe-active";
+          document.getElementById("loserNameText").innerText =
+            `القنبلة فرقعت في: ${loser.name} 💀`;
+          document
+            .getElementById("bombSurvivorScreen")
+            .classList.remove("hidden");
+        }
+        if (isAdmin)
+          document.getElementById("backToLobbyBtn").classList.remove("hidden");
+      });
+
+      // ==========================================
+      // 🕵️‍♂️ منطق الجاسوس
+      // ==========================================
+      function startSpy() {
+        socket.emit("startSpyGame", currentRoomCode);
+      }
+
+      socket.on("spyGameStarted", () => {
+        document.body.className = "spy-active";
+        document.getElementById("mainTitle").innerText = "🕵️‍♂️ الجاسوس";
+        suspenseSound.currentTime = 0;
+        suspenseSound.play().catch(() => {});
+      });
+
+      socket.on("spyRole", (data) => {
+        showScreen("spyRoleScreen", "spyGameViews");
+        if (data.isSpy) {
+          document.getElementById("roleIcon").innerText = "🕵️‍♂️";
+          document.getElementById("roleTitle").innerText = "أنت الجاسوس! 🤫";
+          document.getElementById("roleTitle").style.color = "#e74c3c";
+          // 👇 التعديل هنا: شيلنا التصنيف وحطينا جملة حماسية
+          document.getElementById("roleDesc").innerHTML =
+            `حاول تخدعهم وتكتشف الكلمة من أسئلتهم بدون ما تتكشف!`;
+          if (navigator.vibrate) navigator.vibrate([500, 500]);
+        } else {
+          document.getElementById("roleIcon").innerText = "😎";
+          document.getElementById("roleTitle").innerText = "أنت بريء!";
+          document.getElementById("roleTitle").style.color = "#2ecc71";
+          // 👇 التعديل هنا: خلينا الكلمة بس تظهر بخط كبير
+          document.getElementById("roleDesc").innerHTML =
+            `كلمة السر:<br><b style="color: #3498db; font-size: 40px;">${data.word}</b>`;
+        }
+        if (isAdmin)
+          document.getElementById("skipTimerBtn").classList.remove("hidden");
+      });
+
+      function skipSpyTimer() {
+        socket.emit("skipSpyTimer", currentRoomCode);
+      }
+
+      socket.on("startVoting", (players) => {
+        showScreen("spyVotingScreen", "spyGameViews");
+        const votesDiv = document.getElementById("votingButtons");
+        votesDiv.innerHTML = ""; // تنظيف الشاشة
+        document.getElementById("waitVoteText").classList.add("hidden");
+
+        players.forEach((p) => {
+          // مننفعش نصوت لنفسنا
+          if (p.id !== socket.id) {
+            const btn = document.createElement("button");
+            btn.className = "vote-btn";
+            btn.innerText = `صوّت ضد ${p.name}`;
+            btn.onclick = () => submitSpyVote(p.id);
+            votesDiv.appendChild(btn);
+          }
+        });
+      });
+
+      function submitSpyVote(suspectId) {
+        socket.emit("submitSpyVote", {
+          roomCode: currentRoomCode,
+          suspectId: suspectId,
+        });
+        document.getElementById("votingButtons").innerHTML = ""; // إخفاء الزراير بعد التصويت
+        document.getElementById("waitVoteText").classList.remove("hidden");
+      }
+
+      socket.on("spyResults", (result) => {
+        showScreen("spyResultScreen", "spyGameViews");
+        const { spy, votedOut, spyCaught, word } = result;
+
+        document.getElementById("theSecretWord").innerText = word;
+
+        if (spyCaught) {
+          document.body.className = "safe-active";
+          document.getElementById("resultEmoji").innerText = "🎉";
+          document.getElementById("resultTitle").innerText = "العدالة تحققت!";
+          document.getElementById("resultTitle").style.color = "white";
+          document.getElementById("resultDesc").innerHTML =
+            `صيّدتو الجاسوس: <b style="font-size: 30px;">${spy.name}</b> 🕵️‍♂️`;
+        } else {
+          document.body.className = "bomb-active";
+          document.getElementById("resultEmoji").innerText = "😈";
+          document.getElementById("resultTitle").innerText = "الجاسوس كسب!";
+          document.getElementById("resultTitle").style.color = "white";
+          document.getElementById("resultDesc").innerHTML =
+            `انتو ظلمتوا <b style="color: yellow;">${votedOut.name}</b>!<br>الجاسوس الحقيقي كان: <b style="font-size: 30px;">${spy.name}</b> 🕵️‍♂️`;
+        }
+
+        if (isAdmin)
+          document.getElementById("backToLobbyBtn").classList.remove("hidden");
+      });
+
+      // ==========================================
+      // 🔄 دوال مساعدة للتنقل بين الشاشات
+      // ==========================================
+      function showScreen(screenId, parentId = null) {
+        const screens = [
+          "mainScreen",
+          "adminScreen",
+          "waitingScreen",
+          "loadingScreen",
+          "bombPlayScreen",
+          "bombExplosionScreen",
+          "bombSurvivorScreen",
+          "spyRoleScreen",
+          "spyVotingScreen",
+          "spyResultScreen",
+        ];
+        screens.forEach((s) => {
+          const el = document.getElementById(s);
+          if (el) el.classList.add("hidden");
+        });
+        document.getElementById("bombGameViews").classList.add("hidden");
+        document.getElementById("spyGameViews").classList.add("hidden");
+
+        if (parentId)
+          document.getElementById(parentId).classList.remove("hidden");
+        document.getElementById(screenId).classList.remove("hidden");
+      }
+
+      function backToLobby() {
+        document.body.className = "";
+        document.getElementById("mainTitle").innerText = "🎮 ألعاب القعدة";
+        document.getElementById("backToLobbyBtn").classList.add("hidden");
+        // إظهار اللوبي للآدمن، وشاشة الانتظار للاعبين
+        if (isAdmin) {
+          showScreen("adminScreen");
+        } else {
+          showScreen("waitingScreen");
+        }
+      }
+    </script>
+  </body>
+</html>
